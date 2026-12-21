@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>VaultBox 加密与安全自检</title>
+  <style>
+    body { font-family: monospace; background: #0f172a; color: #e2e8f0; padding: 24px; line-height: 1.6; }
+    .pass { color: #34d399; }
+    .fail { color: #f87171; font-weight: bold; }
+    #summary { font-size: 18px; margin-top: 16px; padding: 10px 14px; border-radius: 8px; background: #1e293b; }
+  </style>
+</head>
+<body>
+  <h1>VaultBox 离线加密安全单元测试</h1>
+  <div id="log">运行中…</div>
+  <div id="summary"></div>
+
+  <script type="module">
+    import {
+      isWebCryptoAvailable,
+      createEncryptedEnvelope,
+      encryptVaultWithKey,
+      decryptEnvelope,
+      generateStrongPassword,
+      evaluatePasswordStrength,
+      DEFAULT_ITERATIONS
+    } from '../web/js/crypto.js';
+
+    const logEl = document.getElementById('log');
+    const summaryEl = document.getElementById('summary');
+    logEl.textContent = '';
+
+    let passed = 0;
+    let failed = 0;
+
+    async function test(name, fn) {
+      const line = document.createElement('div');
+      try {
+        const start = performance.now();
+        await fn();
+        const ms = (performance.now() - start).toFixed(1);
+        line.className = 'pass';
+        line.textContent = `[PASS] ${name} (${ms} ms)`;
+        passed++;
+      } catch (err) {
+        line.className = 'fail';
+        line.textContent = `[FAIL] ${name}: ${err.message}`;
+        failed++;
+      }
+      logEl.appendChild(line);
+    }
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || 'Assertion failed');
+    }
+
+    (async () => {
+      await test('1. Web Crypto API 安全上下文可用', async () => {
+        assert(isWebCryptoAvailable(), 'Web Crypto 不可用');
+      });
+
+      const sampleVault = {
+        version: 1,
+        entries: [
+          { id: 'a1', title: '招商银行', username: '13800138000', password: 'My$ecretBankPwd!99', notes: '工资卡' },
+          { id: 'a2', title: 'GitHub', username: 'dev@example.com', password: 'gh_p@ss_2026_XYZ', notes: '含2FA备份码' }
+        ]
+      };
+
+      let created;
+      await test(`2. PBKDF2 (${DEFAULT_ITERATIONS} 次) + AES-256-GCM 加密与解密往返`, async () => {
+        created = await createEncryptedEnvelope(sampleVault, 'Master#Pass2026');
+        assert(created.envelope.format === 'vaultbox-v1', '格式版本不匹配');
+        assert(!created.envelope.ciphertext.includes('招商银行'), '密文不得包含明文');
+        assert(!created.envelope.ciphertext.includes('My$ecretBankPwd'), '密文不得包含密码明文');
+
+        const res = await decryptEnvelope(created.envelope, 'Master#Pass2026');
+        assert(res.vaultData.entries.length === 2, '条目数量不匹配');
+        assert(res.vaultData.entries[0].password === 'My$ecretBankPwd!99', '解密内容不一致');
+      });
+
+      await test('3. 块填充隐藏体积（不同条数短库产生相同 4KB 密文长度）', async () => {
+        const small = await encryptVaultWithKey({ version: 1, entries: [] }, created.key, created.saltB64, created.iterations);
+        const bigger = await encryptVaultWithKey(sampleVault, created.key, created.saltB64, created.iterations);
+        assert(small.ciphertext.length === bigger.ciphertext.length, '4KB 块填充长度应一致');
+        assert(small.iv !== bigger.iv, '每次保存必须生成全新 IV');
+      });
+
+      await test('4. 错误主密码必须被拒绝', async () => {
+        let threw = false;
+        try {
+          await decryptEnvelope(created.envelope, 'WrongPassword!');
+        } catch {
+          threw = true;
+        }
+        assert(threw, '错误主密码竟然解密成功');
+      });
+
+      await test('5. 密文被篡改 1 字节必须被 GCM 认证标签拒绝', async () => {
+        const tampered = structuredClone(created.envelope);
+        const chars = tampered.ciphertext.split('');
+        chars[10] = chars[10] === 'A' ? 'B' : 'A';
+        tampered.ciphertext = chars.join('');
+        let threw = false;
+        try {
+          await decryptEnvelope(tampered, 'Master#Pass2026');
+        } catch {
+          threw = true;
+        }
+        assert(threw, '篡改密文未被检测');
+      });
+
+      await test('6. AAD 元数据（迭代次数）被降级篡改必须被拒绝', async () => {
+        const tampered = structuredClone(created.envelope);
+        tampered.iterations = 100000;
+        let threw = false;
+        try {
+          await decryptEnvelope(tampered, 'Master#Pass2026');
+        } catch {
+          threw = true;
+        }
+        assert(threw, '元数据篡改未被检测');
+      });
+
+      await test('7. 随机强密码生成器（长度、字符集、排除易混字符）', async () => {
+        for (let i = 0; i < 20; i++) {
+          const p = generateStrongPassword({ length: 20, upper: true, lower: true, digits: true, symbols: true, excludeAmbiguous: true });
+          assert(p.length === 20, '长度不符');
+          assert(!/[0O1lI]/.test(p), '包含应排除的易混淆字符');
+          assert(/[A-Z]/.test(p) && /[a-z]/.test(p) && /[0-9]/.test(p) && /[^A-Za-z0-9]/.test(p), '缺少必须的字符集');
+        }
+        assert(evaluatePasswordStrength('12345').score === 1, '弱密码评分错误');
+        assert(evaluatePasswordStrength('K9#mP2$vL8@nQ4!x').score === 4, '强密码评分错误');
+      });
+
+      summaryEl.textContent = `测试完成：${passed} 项通过，${failed} 项失败`;
+      summaryEl.dataset.result = failed === 0 ? 'ALL_PASS' : 'HAS_FAIL';
+      document.title = failed === 0 ? 'ALL_PASS' : 'HAS_FAIL';
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; media-src 'none';">
+  <meta name="referrer" content="no-referrer">
+  <meta name="format-detection" content="telephone=no, email=no, address=no">
+  <meta name="theme-color" content="#a85d70">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="密码库">
+  <title>密码库</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body data-wallpaper="rose">
+  <!-- 切后台隐私遮罩层：柔和虚化白鹿壁纸 + 锁图标，防止多任务缩略图泄露 -->
+  <div id="privacy-curtain" class="privacy-curtain hidden" aria-hidden="true">
+    <div class="privacy-curtain-bg"></div>
+    <div class="privacy-curtain-inner">
+      <div class="privacy-lock-circle">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2.5"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <div class="privacy-title">密码库已保护</div>
+      <div class="privacy-sub">内容已自动隐藏</div>
+    </div>
+  </div>
+
+  <!-- 不安全上下文警告 -->
+  <section id="insecure-view" class="auth-screen hidden">
+    <div class="auth-backdrop"></div>
+    <div class="auth-card">
+      <div class="brand-badge brand-badge-warn" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+      </div>
+      <h1 class="auth-title">需要安全环境运行</h1>
+      <p class="auth-desc">
+        浏览器仅在 <strong>HTTPS</strong>、<strong>localhost</strong> 或 <strong>安卓离线 APK</strong> 环境下提供硬件级 Web Crypto 加密接口。
+      </p>
+      <div class="hint-box">
+        <div>• 电脑测试：请访问 <code>http://localhost:8765/web/</code></div>
+        <div>• 苹果手机：通过 HTTPS 打开一次并“添加到主屏幕”即可永久离线使用</div>
+        <div>• 安卓手机：直接安装打包好的离线 APK</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 首次创建主密码页面 -->
+  <section id="setup-view" class="auth-screen hidden">
+    <div class="auth-backdrop"></div>
+    <div class="auth-card">
+      <div class="auth-portrait-wrap">
+        <img id="setup-portrait-img" class="auth-portrait" src="./assets/bailu/rose.jpg" alt="白鹿主题封面">
+        <span class="auth-portrait-shield" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </span>
+      </div>
+      <h1 class="auth-title">创建你的离线密码库</h1>
+      <p class="auth-desc">本地 AES-256 加密 · 不联网不上传 · 仅你可见</p>
+
+      <form id="setup-form" class="auth-form" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="setup-password">设置主密码（至少 6 位，建议 10 位以上）</label>
+          <div class="input-with-action">
+            <input id="setup-password" type="password" placeholder="输入主密码" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <button type="button" class="icon-btn toggle-vis-btn" data-target="setup-password" aria-label="显示或隐藏密码">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+          <div class="strength-bar-wrap">
+            <div id="setup-strength-bar" class="strength-bar"></div>
+          </div>
+          <div id="setup-strength-text" class="field-hint">建议使用字母 + 数字 + 符号组合</div>
+        </div>
+
+        <div class="field">
+          <label for="setup-confirm">确认主密码</label>
+          <div class="input-with-action">
+            <input id="setup-confirm" type="password" placeholder="再次输入主密码" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <button type="button" class="icon-btn toggle-vis-btn" data-target="setup-confirm" aria-label="显示或隐藏密码">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 首次创建时自动检测并提示开启指纹/面容快捷解锁 -->
+        <label id="setup-bio-option" class="bio-opt-card hidden">
+          <input id="setup-enable-bio" type="checkbox" checked>
+          <div>
+            <div class="bio-opt-title">同时开启指纹 / 面容快捷解锁</div>
+            <div id="setup-bio-sub" class="bio-opt-sub">下次打开直接刷指纹或面容进入，省去每次输密码</div>
+          </div>
+        </label>
+
+        <div id="setup-error" class="form-error hidden" role="alert"></div>
+
+        <div class="warning-strip">
+          纯离线存储无找回密码功能，请务必牢记主密码；进入后可随时在设置中开启或管理指纹/面容解锁。
+        </div>
+
+        <button id="setup-submit-btn" type="submit" class="btn btn-primary btn-block">创建并进入密码库</button>
+      </form>
+
+      <div class="auth-footer">
+        <button id="setup-restore-btn" type="button" class="btn btn-ghost btn-sm">已有加密备份文件？点击导入恢复</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 解锁页面 -->
+  <section id="unlock-view" class="auth-screen hidden">
+    <div class="auth-backdrop"></div>
+    <div class="auth-card">
+      <div class="auth-portrait-wrap">
+        <img id="unlock-portrait-img" class="auth-portrait" src="./assets/bailu/rose.jpg" alt="白鹿主题封面">
+        <span class="auth-portrait-shield" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </span>
+      </div>
+      <h1 class="auth-title">密码库已锁定</h1>
+      <p class="auth-desc">验证身份后即可随时查看账号密码</p>
+
+      <!-- 指纹 / 面容一键解锁主按钮（开启生物识别后显示） -->
+      <div id="unlock-bio-box" class="bio-unlock-box hidden">
+        <button id="unlock-bio-btn" type="button" class="btn btn-primary btn-block btn-bio">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"></path>
+            <path d="M14 13.12c0 2.38 0 6.38-1 8.88"></path>
+            <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"></path>
+            <path d="M2 12a10 10 0 0 1 18-6"></path>
+            <path d="M2 16h.01"></path>
+            <path d="M21.8 16c.2-2 .131-5.354 0-6"></path>
+            <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"></path>
+            <path d="M8.65 22c.21-.66.45-1.32.57-2"></path>
+            <path d="M9 6.8a6 6 0 0 1 9 5.2v2"></path>
+          </svg>
+          <span>使用指纹 / 面容解锁</span>
+        </button>
+        <div class="divider-text"><span>或输入主密码</span></div>
+      </div>
+
+      <form id="unlock-form" class="auth-form" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="unlock-password">主密码</label>
+          <div class="input-with-action">
+            <input id="unlock-password" type="password" placeholder="请输入主密码" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <button type="button" class="icon-btn toggle-vis-btn" data-target="unlock-password" aria-label="显示或隐藏密码">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="unlock-error" class="form-error hidden" role="alert"></div>
+
+        <button id="unlock-submit-btn" type="submit" class="btn btn-primary btn-block">主密码解锁</button>
+      </form>
+
+      <div class="auth-meta">
+        <span class="pill-badge">
+          <span class="dot dot-green"></span> 纯离线 · AES-256-GCM
+        </span>
+      </div>
+
+      <div class="auth-footer">
+        <button id="unlock-restore-btn" type="button" class="btn btn-ghost btn-sm">从加密备份文件覆盖恢复</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主应用界面 -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- 优雅简约的白鹿氛围顶部横幅（不遮挡信息，高对比度） -->
+    <div class="hero-banner">
+      <div class="hero-photo" aria-hidden="true"></div>
+      <div class="hero-scrim" aria-hidden="true"></div>
+      <div class="hero-content">
+        <div class="hero-left">
+          <div class="hero-kicker">
+            <span class="dot dot-green"></span>
+            <span>纯离线加密保护</span>
+          </div>
+          <h1 class="hero-title">密码库</h1>
+          <div id="vault-count-sub" class="hero-sub">共 0 条记录</div>
+        </div>
+        <div class="hero-actions">
+          <button id="open-settings-btn" type="button" class="glass-btn" title="设置与白鹿主题" aria-label="设置与主题">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+          <button id="lock-now-btn" type="button" class="glass-pill-btn" title="立即锁定">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <span>锁定</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 吸顶搜索与分类栏 -->
+    <div class="sticky-toolbar">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="search-input" type="search" placeholder="搜索软件名、账号、网址或备注…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <button id="search-clear-btn" type="button" class="icon-btn search-clear hidden" aria-label="清除搜索">✕</button>
+      </div>
+
+      <div class="category-bar-row">
+        <div id="category-tabs" class="category-tabs" role="tablist" aria-label="按分类筛选"></div>
+        <button id="manage-cats-btn" type="button" class="cat-manage-btn" title="编辑分类（增加/删除/重命名）" aria-label="管理分类">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          <span>分类</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 剪贴板倒计时提示条 -->
+    <div id="clipboard-banner" class="clipboard-banner hidden" role="status">
+      <span id="clipboard-banner-text">密码已复制，20 秒后自动清空剪贴板</span>
+      <button id="clipboard-clear-now-btn" type="button" class="btn btn-xs btn-light">立即清空</button>
+    </div>
+
+    <!-- 备份提醒条 -->
+    <div id="backup-reminder" class="backup-reminder hidden">
+      <span>有新修改尚未备份，建议导出加密备份防丢失</span>
+      <div class="backup-reminder-actions">
+        <button id="reminder-export-btn" type="button" class="btn btn-xs btn-primary">立即备份</button>
+        <button id="reminder-dismiss-btn" type="button" class="icon-btn btn-xs" aria-label="稍后提醒">✕</button>
+      </div>
+    </div>
+
+    <!-- 密码条目列表 -->
+    <main class="main-content">
+      <div id="entry-list" class="entry-list"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2.5"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <div id="empty-title" class="empty-title">还没有保存任何账号密码</div>
+        <div id="empty-desc" class="empty-desc">点击右下角“+”添加你的第一条软件账号记录</div>
+      </div>
+    </main>
+
+    <!-- 悬浮新增按钮 -->
+    <button id="add-entry-fab" type="button" class="fab" aria-label="新增账号密码" title="新增账号密码">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+    </button>
+  </div>
+
+  <!-- 详情查看弹窗 -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div class="detail-header-left">
+          <span id="detail-avatar" class="entry-avatar"></span>
+          <div>
+            <h2 id="detail-title" class="modal-title"></h2>
+            <span id="detail-category-badge" class="cat-badge"></span>
+          </div>
+        </div>
+        <button type="button" class="icon-btn modal-close-btn" data-close="detail-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-row">
+          <div class="detail-label">账号 / 手机号 / 邮箱</div>
+          <div class="detail-value-row">
+            <span id="detail-username" class="detail-value mono"></span>
+            <button id="detail-copy-user-btn" type="button" class="btn btn-sm btn-outline">复制</button>
+          </div>
+        </div>
+
+        <div class="detail-row">
+          <div class="detail-label">密码（建议直接查看，减少复制）</div>
+          <div class="detail-value-row">
+            <span id="detail-password" class="detail-value mono password-masked"></span>
+            <div class="detail-btn-group">
+              <button id="detail-toggle-pass-btn" type="button" class="btn btn-sm btn-outline">显示</button>
+              <button id="detail-copy-pass-btn" type="button" class="btn btn-sm btn-primary">复制</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="detail-url-row" class="detail-row hidden">
+          <div class="detail-label">网址 / App 说明</div>
+          <div class="detail-value-row">
+            <span id="detail-url" class="detail-value"></span>
+            <button id="detail-copy-url-btn" type="button" class="btn btn-sm btn-outline">复制</button>
+          </div>
+        </div>
+
+        <div id="detail-notes-row" class="detail-row hidden">
+          <div class="detail-label">备注</div>
+          <div id="detail-notes" class="detail-notes"></div>
+        </div>
+
+        <div class="detail-meta-row">
+          <span id="detail-updated-at"></span>
+        </div>
+      </div>
+      <div class="modal-footer modal-footer-between">
+        <button id="detail-delete-btn" type="button" class="btn btn-danger-outline btn-sm">删除</button>
+        <div class="detail-btn-group">
+          <button id="detail-fav-btn" type="button" class="btn btn-outline btn-sm">☆ 收藏</button>
+          <button id="detail-edit-btn" type="button" class="btn btn-primary btn-sm">编辑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增 / 编辑账号弹窗 -->
+  <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="editor-title" class="modal-title">新增账号密码</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close="editor-modal" aria-label="关闭">✕</button>
+      </div>
+      <form id="editor-form" class="modal-body" autocomplete="off" novalidate>
+        <input id="edit-id" type="hidden">
+
+        <div class="field">
+          <label for="edit-title">软件 / 网站名称 *</label>
+          <input id="edit-title" type="text" placeholder="例如：微信、淘宝、招商银行、B站" autocomplete="off" autocorrect="off" spellcheck="false" required>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="edit-category">分类</label>
+            <select id="edit-category"></select>
+          </div>
+          <div class="field field-checkbox-wrap">
+            <label class="checkbox-label">
+              <input id="edit-favorite" type="checkbox">
+              <span>常用置顶 (★)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="edit-username">账号 / 用户名 / 手机号 / 邮箱</label>
+          <input id="edit-username" type="text" placeholder="登录用的账号" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label for="edit-password">密码 *</label>
+          <div class="input-with-action">
+            <input id="edit-password" type="password" class="mono" placeholder="输入或点击右侧随机生成" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <button type="button" class="icon-btn toggle-vis-btn" data-target="edit-password" aria-label="显示或隐藏密码">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+            <button id="toggle-gen-btn" type="button" class="btn btn-xs btn-outline">生成</button>
+          </div>
+          <div class="strength-bar-wrap">
+            <div id="edit-strength-bar" class="strength-bar"></div>
+          </div>
+        </div>
+
+        <div id="generator-panel" class="generator-panel hidden">
+          <div class="gen-row">
+            <span>密码长度：<strong id="gen-length-val">16</strong></span>
+            <input id="gen-length" type="range" min="8" max="32" value="16">
+          </div>
+          <div class="gen-options">
+            <label><input id="gen-upper" type="checkbox" checked> A-Z</label>
+            <label><input id="gen-lower" type="checkbox" checked> a-z</label>
+            <label><input id="gen-digits" type="checkbox" checked> 0-9</label>
+            <label><input id="gen-symbols" type="checkbox" checked> 符号</label>
+            <label><input id="gen-no-ambiguous" type="checkbox" checked> 排除易混(0O1lI)</label>
+          </div>
+          <button id="gen-apply-btn" type="button" class="btn btn-sm btn-primary btn-block">随机生成并填入</button>
+        </div>
+
+        <div class="field">
+          <label for="edit-url">网址（可选）</label>
+          <input id="edit-url" type="text" placeholder="例如：https://example.com" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label for="edit-notes">备注（可选）</label>
+          <textarea id="edit-notes" rows="3" placeholder="例如：绑定手机号尾号、安全问题、支付密码提示等" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+        </div>
+
+        <div id="editor-error" class="form-error hidden" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="editor-modal">取消</button>
+          <button id="editor-save-btn" type="submit" class="btn btn-primary">加密保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 自定义分类管理弹窗 -->
+  <div id="categories-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="categories-title">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="categories-title" class="modal-title">编辑分类</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close="categories-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="section-desc">自由新增、重命名或删除分类（分类信息也会随密码库一起加密保存与备份）。删除分类后，原属该分类的账号会自动归入“其他”，不会丢失。</p>
+
+        <form id="add-category-form" class="input-with-action" autocomplete="off" novalidate>
+          <input id="new-category-input" type="text" maxlength="12" placeholder="输入新分类名称（如：游戏、邮箱、会员）" autocomplete="off" spellcheck="false">
+          <button type="submit" class="btn btn-primary btn-sm">添加分类</button>
+        </form>
+        <div id="category-error" class="form-error hidden" role="alert"></div>
+
+        <div id="category-manage-list" class="cat-manage-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" data-close="categories-modal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置与安全中心弹窗 -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="settings-title" class="modal-title">设置与安全中心</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close="settings-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- 白鹿主题壁纸与外观 -->
+        <div class="settings-section">
+          <h3 class="section-heading">白鹿主题封面与外观</h3>
+          <div id="wallpaper-picker" class="wallpaper-grid" role="radiogroup" aria-label="选择主题封面">
+            <button type="button" class="wp-card" data-wallpaper="rose">
+              <img src="./assets/bailu/rose.jpg" alt="玫瑰柔光">
+              <span>玫瑰柔光</span>
+            </button>
+            <button type="button" class="wp-card" data-wallpaper="night">
+              <img src="./assets/bailu/night.jpg" alt="夜色氛围">
+              <span>夜色氛围</span>
+            </button>
+            <button type="button" class="wp-card" data-wallpaper="costume">
+              <img src="./assets/bailu/costume.jpg" alt="青衣笑颜">
+              <span>青衣笑颜</span>
+            </button>
+            <button type="button" class="wp-card wp-card-minimal" data-wallpaper="minimal">
+              <div class="wp-minimal-preview"></div>
+              <span>极简纯色</span>
+            </button>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">明暗外观</div>
+              <div class="setting-sub">切换浅色柔光或深色丝绒</div>
+            </div>
+            <select id="setting-theme" class="select-compact">
+              <option value="system" selected>跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 指纹 / 面容快捷解锁 -->
+        <div class="settings-section">
+          <h3 class="section-heading">指纹 / 面容快捷解锁</h3>
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">开启指纹 / 面容解锁</div>
+              <div id="setting-bio-desc" class="setting-sub">开启后进入软件直接验证指纹或面容，省去输密码</div>
+            </div>
+            <label class="switch">
+              <input id="setting-bio-toggle" type="checkbox">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div id="setting-auto-bio-row" class="setting-item hidden">
+            <div>
+              <div class="setting-title">打开软件自动弹出验证</div>
+              <div class="setting-sub">进入锁定页时自动唤起指纹或面容识别</div>
+            </div>
+            <label class="switch">
+              <input id="setting-auto-bio" type="checkbox" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 分类管理快捷入口 -->
+        <div class="settings-section">
+          <h3 class="section-heading">分类管理</h3>
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">自定义软件分类</div>
+              <div class="setting-sub">增加、重命名或删除顶部分类标签</div>
+            </div>
+            <button id="settings-open-cats-btn" type="button" class="btn btn-outline btn-sm">去编辑</button>
+          </div>
+        </div>
+
+        <!-- 防泄露偏好 -->
+        <div class="settings-section">
+          <h3 class="section-heading">自动锁定与防泄露</h3>
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">切换后台立即锁定</div>
+              <div class="setting-sub">切到其他软件或锁屏后立刻锁定并清空内存明文</div>
+            </div>
+            <label class="switch">
+              <input id="setting-lock-bg" type="checkbox" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">无操作自动锁定</div>
+              <div class="setting-sub">停留超过指定时间自动上锁</div>
+            </div>
+            <select id="setting-lock-timeout" class="select-compact">
+              <option value="60">1 分钟</option>
+              <option value="180" selected>3 分钟</option>
+              <option value="300">5 分钟</option>
+              <option value="0">不自动锁</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">剪贴板自动清空</div>
+              <div class="setting-sub">复制密码后定时覆盖清空，防其他软件读取</div>
+            </div>
+            <select id="setting-clip-timeout" class="select-compact">
+              <option value="10">10 秒</option>
+              <option value="20" selected>20 秒</option>
+              <option value="30">30 秒</option>
+              <option value="0">不自动清</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 安全防护状态自检 -->
+        <div class="settings-section">
+          <h3 class="section-heading">安全防护状态</h3>
+          <div id="security-status-list" class="status-list"></div>
+        </div>
+
+        <!-- 离线加密备份与迁移 -->
+        <div class="settings-section">
+          <h3 class="section-heading">离线加密备份与换机迁移</h3>
+          <p class="section-desc">
+            导出的 <code>.vault</code> 文件已使用主密码通过 AES-256-GCM 整体加密，可放心保存在电脑、U 盘或私密网盘中。
+          </p>
+          <div id="last-backup-info" class="field-hint">上次备份：尚未备份</div>
+          <div class="btn-row">
+            <button id="export-backup-btn" type="button" class="btn btn-primary btn-sm">导出加密备份 (.vault)</button>
+            <button id="import-backup-btn" type="button" class="btn btn-outline btn-sm">导入备份文件</button>
+          </div>
+        </div>
+
+        <!-- 修改主密码 -->
+        <div class="settings-section">
+          <h3 class="section-heading">修改主密码</h3>
+          <form id="change-master-form" class="mini-form" autocomplete="off" novalidate>
+            <input id="old-master-input" type="password" placeholder="当前主密码" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <input id="new-master-input" type="password" placeholder="新主密码（至少 6 位）" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <input id="new-master-confirm" type="password" placeholder="确认新主密码" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            <div id="change-master-msg" class="form-error hidden" role="alert"></div>
+            <button id="change-master-btn" type="submit" class="btn btn-outline btn-sm">更新主密码并重新加密</button>
+          </form>
+        </div>
+
+        <!-- 清空此软件全部数据（清晰无歧义） -->
+        <div class="settings-section danger-section">
+          <h3 class="section-heading danger-text">清空此软件全部数据</h3>
+          <p class="section-desc">仅清除本“密码库”软件内的所有账号记录、自定义分类及设置，不会影响手机里的其他软件或照片文件（清除前请先导出加密备份）。</p>
+          <button id="wipe-vault-btn" type="button" class="btn btn-danger-outline btn-sm">清空此软件全部数据</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导入加密备份验证弹窗 -->
+  <div id="import-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="import-title" class="modal-title">导入加密备份</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close="import-modal" aria-label="关闭">✕</button>
+      </div>
+      <form id="import-form" class="modal-body" autocomplete="off" novalidate>
+        <p id="import-file-info" class="section-desc"></p>
+        <div class="field">
+          <label for="import-password">该备份文件对应的主密码</label>
+          <input id="import-password" type="password" placeholder="输入加密该备份时的主密码" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+        </div>
+        <div id="import-mode-wrap" class="field">
+          <label for="import-mode">导入方式</label>
+          <select id="import-mode">
+            <option value="merge" selected>智能合并（保留现有记录并补入备份中的记录）</option>
+            <option value="replace">完全覆盖（用备份替换软件内全部记录）</option>
+          </select>
+        </div>
+        <div id="import-error" class="form-error hidden" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="import-modal">取消</button>
+          <button id="import-submit-btn" type="submit" class="btn btn-primary">解密并导入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 隐藏文件选择器 -->
+  <input id="hidden-file-input" type="file" accept=".vault,.json,application/json,application/octet-stream" class="hidden">
+
+  <!-- Toast 轻提示 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
