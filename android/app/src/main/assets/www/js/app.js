@@ -25,7 +25,8 @@ import {
   ClipboardGuard,
   PrivacyGuard,
   UnlockThrottle,
-  getNativeSecurityCapabilities
+  getNativeSecurityCapabilities,
+  isAndroidNativeApp
 } from './security.js';
 
 import {
@@ -45,17 +46,25 @@ const DEFAULT_CATEGORIES = [
   { id: 'other', label: '其他' }
 ];
 
-const WALLPAPER_MAP = {
-  rose: './assets/bailu/rose.jpg',
-  night: './assets/bailu/night.jpg',
-  costume: './assets/bailu/costume.jpg',
-  minimal: ''
-};
+const WALLPAPERS = [
+  { id: 'glam', label: '金色霓虹', src: './assets/bailu/glam.jpg' },
+  { id: 'kunning', label: '宁安如梦', src: './assets/bailu/kunning.jpg' },
+  { id: 'night', label: '夜色回眸', src: './assets/bailu/night.jpg' },
+  { id: 'rose', label: '玫瑰柔光', src: './assets/bailu/rose.jpg' },
+  { id: 'costume', label: '青衣笑颜', src: './assets/bailu/costume.jpg' },
+  { id: 'minimal', label: '极简纯色', src: '' }
+];
 
-// 低饱和高级莫兰迪色系头像背景（与白鹿柔和玫瑰主题协调，不杂乱）
+const WALLPAPER_MAP = Object.fromEntries(WALLPAPERS.map((w) => [w.id, w]));
+
+// 宝石鎏金玫瑰色系头像背景
 const AVATAR_COLORS = [
-  '#a85d70', '#7e6b8f', '#5c7c8a', '#6a8a74',
-  '#b07d62', '#8c6278', '#5f7296', '#9a6f6f'
+  'linear-gradient(135deg, #d87a96, #9d4565)',
+  'linear-gradient(135deg, #b87c6c, #8c4d4d)',
+  'linear-gradient(135deg, #9a74a8, #634678)',
+  'linear-gradient(135deg, #c98f63, #965d3b)',
+  'linear-gradient(135deg, #6b8fa3, #426378)',
+  'linear-gradient(135deg, #c76b88, #8a3a58)'
 ];
 
 const state = {
@@ -110,9 +119,9 @@ function applyTheme(theme) {
 }
 
 function applyWallpaper(wpId) {
-  const validId = Object.prototype.hasOwnProperty.call(WALLPAPER_MAP, wpId) ? wpId : 'rose';
+  const validId = Object.prototype.hasOwnProperty.call(WALLPAPER_MAP, wpId) ? wpId : 'glam';
   document.body.setAttribute('data-wallpaper', validId);
-  const src = WALLPAPER_MAP[validId] || WALLPAPER_MAP.rose;
+  const src = WALLPAPER_MAP[validId].src || WALLPAPER_MAP.glam.src;
   const setupImg = $('setup-portrait-img');
   const unlockImg = $('unlock-portrait-img');
   if (setupImg) setupImg.src = src;
@@ -121,6 +130,21 @@ function applyWallpaper(wpId) {
   document.querySelectorAll('#wallpaper-picker .wp-card').forEach((card) => {
     card.classList.toggle('active', card.dataset.wallpaper === validId);
   });
+}
+
+function applyClarity(clarity) {
+  const valid = ['clear', 'soft', 'deep'].includes(clarity) ? clarity : 'clear';
+  document.body.setAttribute('data-clarity', valid);
+}
+
+function cycleNextPhotoWallpaper() {
+  const photoIds = WALLPAPERS.filter((w) => w.id !== 'minimal').map((w) => w.id);
+  const curIdx = photoIds.indexOf(state.prefs.wallpaper);
+  const nextId = photoIds[(curIdx + 1) % photoIds.length];
+  state.prefs.wallpaper = nextId;
+  savePrefs(state.prefs);
+  applyWallpaper(nextId);
+  showToast(`已切换：白鹿 · ${WALLPAPER_MAP[nextId].label}`);
 }
 
 function ensureVaultCategories(vault) {
@@ -177,7 +201,7 @@ function closeModal(modalId) {
 }
 
 function closeAllModals() {
-  for (const id of ['detail-modal', 'editor-modal', 'categories-modal', 'settings-modal', 'import-modal']) {
+  for (const id of ['detail-modal', 'editor-modal', 'categories-modal', 'transfer-modal', 'settings-modal', 'import-modal']) {
     closeModal(id);
   }
 }
@@ -511,7 +535,7 @@ function renderEntryList() {
 
     const avatar = document.createElement('div');
     avatar.className = 'entry-avatar';
-    avatar.style.backgroundColor = hashColor(entry.title || '?');
+    avatar.style.background = hashColor(entry.title || '?');
     avatar.textContent = getInitialChar(entry.title);
 
     const info = document.createElement('div');
@@ -591,7 +615,7 @@ function openDetailModal(entryId) {
 
   const avatar = $('detail-avatar');
   avatar.textContent = getInitialChar(entry.title);
-  avatar.style.backgroundColor = hashColor(entry.title);
+  avatar.style.background = hashColor(entry.title);
 
   $('detail-title').textContent = entry.title;
   $('detail-category-badge').textContent = getCategoryLabel(entry.category);
@@ -764,6 +788,7 @@ async function openSettingsModal() {
   $('setting-lock-timeout').value = String(state.prefs.lockTimeoutSec);
   $('setting-clip-timeout').value = String(state.prefs.clipTimeoutSec);
   $('setting-theme').value = state.prefs.theme || 'system';
+  $('setting-clarity').value = state.prefs.bgClarity || 'clear';
 
   const bioToggle = $('setting-bio-toggle');
   const bioDesc = $('setting-bio-desc');
@@ -794,25 +819,49 @@ async function openSettingsModal() {
   openModal('settings-modal');
 }
 
-function handleExportBackup() {
+function openTransferModal() {
+  const count = state.vault?.entries?.length || 0;
+  $('transfer-count-info').textContent = `当前密码库共 ${count} 条加密记录`;
+  $('transfer-backup-info').textContent = state.prefs.lastBackupAt
+    ? `上次导出：${formatDateTime(state.prefs.lastBackupAt)}`
+    : '上次导出：尚未导出备份（建议随时导出一份防丢）';
+  openModal('transfer-modal');
+}
+
+async function handleExportBackup() {
   if (!state.envelope) {
     showToast('当前没有可导出的数据');
     return;
   }
-  const { filename, viaNative } = exportEnvelopeFile(state.envelope);
-  state.prefs.lastBackupAt = Date.now();
-  state.prefs.dirtySinceBackup = false;
-  savePrefs(state.prefs);
-  updateBackupReminder();
+  try {
+    const { filename, mode, cancelled } = await exportEnvelopeFile(state.envelope);
+    if (cancelled) {
+      showToast('已取消导出');
+      return;
+    }
 
-  if ($('last-backup-info')) {
-    $('last-backup-info').textContent = `上次导出备份：${formatDateTime(state.prefs.lastBackupAt)}`;
-  }
+    state.prefs.lastBackupAt = Date.now();
+    state.prefs.dirtySinceBackup = false;
+    savePrefs(state.prefs);
+    updateBackupReminder();
 
-  if (viaNative) {
-    showToast('请在弹出的系统界面选择保存位置');
-  } else {
-    showToast(`已导出加密备份：${filename}`);
+    const backupText = `上次导出备份：${formatDateTime(state.prefs.lastBackupAt)}`;
+    if ($('last-backup-info')) {
+      $('last-backup-info').textContent = backupText;
+    }
+    if ($('transfer-backup-info')) {
+      $('transfer-backup-info').textContent = `上次导出：${formatDateTime(state.prefs.lastBackupAt)}`;
+    }
+
+    if (mode === 'android-native') {
+      showToast('请在弹出的系统界面选择保存位置');
+    } else if (mode === 'web-share') {
+      showToast('加密备份文件已导出');
+    } else {
+      showToast(`已导出加密备份：${filename}`);
+    }
+  } catch (err) {
+    showToast(err?.message || '导出备份失败，请重试');
   }
 }
 
@@ -1002,10 +1051,17 @@ function bindEvents() {
   });
 
   // --- 主界面操作 ---
+  $('cycle-wallpaper-btn').addEventListener('click', cycleNextPhotoWallpaper);
   $('lock-now-btn').addEventListener('click', () => lockVault('密码库已手动锁定'));
+  $('open-transfer-btn').addEventListener('click', openTransferModal);
   $('open-settings-btn').addEventListener('click', openSettingsModal);
   $('add-entry-fab').addEventListener('click', () => openEditorModal(null));
   $('manage-cats-btn').addEventListener('click', openCategoriesModal);
+  $('transfer-export-btn').addEventListener('click', () => handleExportBackup());
+  $('transfer-import-btn').addEventListener('click', () => {
+    closeModal('transfer-modal');
+    triggerImportFilePicker(false);
+  });
   $('settings-open-cats-btn').addEventListener('click', () => {
     closeModal('settings-modal');
     openCategoriesModal();
@@ -1237,8 +1293,14 @@ function bindEvents() {
       state.prefs.wallpaper = wp;
       savePrefs(state.prefs);
       applyWallpaper(wp);
-      showToast('已切换主题封面');
+      showToast(`已切换：${WALLPAPER_MAP[wp]?.label || '新封面'}`);
     });
+  });
+
+  $('setting-clarity').addEventListener('change', (e) => {
+    state.prefs.bgClarity = e.target.value;
+    savePrefs(state.prefs);
+    applyClarity(state.prefs.bgClarity);
   });
 
   // --- 生物识别开关 ---
@@ -1503,6 +1565,7 @@ async function registerOfflineServiceWorker() {
 async function init() {
   applyTheme(state.prefs.theme);
   applyWallpaper(state.prefs.wallpaper);
+  applyClarity(state.prefs.bgClarity);
 
   if (!isWebCryptoAvailable()) {
     showView('insecure-view');
@@ -1548,7 +1611,14 @@ async function init() {
   if (state.envelope) {
     refreshUnlockBioUI();
     showView('unlock-view');
-    if (state.bioSupport.available && state.bioEnabled && state.prefs.autoBiometric && !state.autoBioAttempted) {
+    // Android 原生壳可直接自动弹出指纹/面容；iOS Safari 要求由点击按钮直接触发，避免页面加载时被拦截报错
+    if (
+      isAndroidNativeApp() &&
+      state.bioSupport.available &&
+      state.bioEnabled &&
+      state.prefs.autoBiometric &&
+      !state.autoBioAttempted
+    ) {
       state.autoBioAttempted = true;
       window.setTimeout(() => handleBiometricUnlockClick(), 180);
     } else {

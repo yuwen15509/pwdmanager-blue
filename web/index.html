@@ -16,7 +16,11 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="stylesheet" href="./css/style.css">
 </head>
-<body data-wallpaper="rose">
+<body data-wallpaper="glam" data-clarity="clear">
+  <!-- 全屏沉浸式白鹿高清背景层（覆盖整屏，磨砂玻璃卡片透出完整美照） -->
+  <div id="global-wallpaper" class="global-wallpaper" aria-hidden="true"></div>
+  <div class="global-wallpaper-veil" aria-hidden="true"></div>
+
   <!-- 切后台隐私遮罩层：柔和虚化白鹿壁纸 + 锁图标，防止多任务缩略图泄露 -->
   <div id="privacy-curtain" class="privacy-curtain hidden" aria-hidden="true">
     <div class="privacy-curtain-bg"></div>
@@ -60,7 +64,7 @@
     <div class="auth-backdrop"></div>
     <div class="auth-card">
       <div class="auth-portrait-wrap">
-        <img id="setup-portrait-img" class="auth-portrait" src="./assets/bailu/rose.jpg" alt="白鹿主题封面">
+        <img id="setup-portrait-img" class="auth-portrait" src="./assets/bailu/glam.jpg" alt="白鹿主题封面">
         <span class="auth-portrait-shield" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="11" width="18" height="11" rx="2"></rect>
@@ -115,7 +119,10 @@
       </form>
 
       <div class="auth-footer">
-        <button id="setup-restore-btn" type="button" class="btn btn-ghost btn-sm">已有加密备份文件？点击导入恢复</button>
+        <button id="setup-restore-btn" type="button" class="btn btn-outline btn-sm btn-block">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>换新手机？一键导入已有密码文件</span>
+        </button>
       </div>
     </div>
   </section>
@@ -125,7 +132,7 @@
     <div class="auth-backdrop"></div>
     <div class="auth-card">
       <div class="auth-portrait-wrap">
-        <img id="unlock-portrait-img" class="auth-portrait" src="./assets/bailu/rose.jpg" alt="白鹿主题封面">
+        <img id="unlock-portrait-img" class="auth-portrait" src="./assets/bailu/glam.jpg" alt="白鹿主题封面">
         <span class="auth-portrait-shield" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="11" width="18" height="11" rx="2"></rect>
@@ -178,27 +185,32 @@
       </div>
 
       <div class="auth-footer">
-        <button id="unlock-restore-btn" type="button" class="btn btn-ghost btn-sm">从加密备份文件覆盖恢复</button>
+        <button id="unlock-restore-btn" type="button" class="btn btn-outline btn-sm btn-block">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>一键导入密码文件（覆盖恢复）</span>
+        </button>
       </div>
     </div>
   </section>
 
   <!-- 主应用界面 -->
   <div id="app-view" class="app-shell hidden">
-    <!-- 优雅简约的白鹿氛围顶部横幅（不遮挡信息，高对比度） -->
+    <!-- 全屏透视的白鹿华丽顶部展示区（不遮挡照片，顶部琉璃按钮 + 底部鎏金标题） -->
     <div class="hero-banner">
-      <div class="hero-photo" aria-hidden="true"></div>
-      <div class="hero-scrim" aria-hidden="true"></div>
-      <div class="hero-content">
-        <div class="hero-left">
-          <div class="hero-kicker">
-            <span class="dot dot-green"></span>
-            <span>纯离线加密保护</span>
-          </div>
-          <h1 class="hero-title">密码库</h1>
-          <div id="vault-count-sub" class="hero-sub">共 0 条记录</div>
-        </div>
+      <div class="hero-top-bar">
+        <button id="cycle-wallpaper-btn" type="button" class="glass-pill-btn glass-sparkle-btn" title="一键切换白鹿全屏美照" aria-label="切换壁纸">
+          <span>✦</span>
+          <span>换美照</span>
+        </button>
         <div class="hero-actions">
+          <button id="open-transfer-btn" type="button" class="glass-pill-btn" title="一键导入 / 导出密码文件（换机迁移）" aria-label="一键导入导出">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span>导入/导出</span>
+          </button>
           <button id="open-settings-btn" type="button" class="glass-btn" title="设置与白鹿主题" aria-label="设置与主题">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
@@ -212,6 +224,17 @@
             </svg>
             <span>锁定</span>
           </button>
+        </div>
+      </div>
+
+      <div class="hero-bottom">
+        <div class="hero-kicker">
+          <span class="dot dot-green"></span>
+          <span>✦ 纯离线加密 · 白鹿专属主题</span>
+        </div>
+        <div class="hero-title-row">
+          <h1 class="hero-title">密码库</h1>
+          <div id="vault-count-sub" class="hero-sub">共 0 条记录</div>
         </div>
       </div>
     </div>
@@ -458,15 +481,23 @@
       <div class="modal-body">
         <!-- 白鹿主题壁纸与外观 -->
         <div class="settings-section">
-          <h3 class="section-heading">白鹿主题封面与外观</h3>
-          <div id="wallpaper-picker" class="wallpaper-grid" role="radiogroup" aria-label="选择主题封面">
+          <h3 class="section-heading">白鹿全屏美照主题与外观</h3>
+          <div id="wallpaper-picker" class="wallpaper-grid" role="radiogroup" aria-label="选择全屏主题美照">
+            <button type="button" class="wp-card" data-wallpaper="glam">
+              <img src="./assets/bailu/glam.jpg" alt="金色霓虹">
+              <span>金色霓虹</span>
+            </button>
+            <button type="button" class="wp-card" data-wallpaper="kunning">
+              <img src="./assets/bailu/kunning.jpg" alt="宁安如梦">
+              <span>宁安如梦</span>
+            </button>
+            <button type="button" class="wp-card" data-wallpaper="night">
+              <img src="./assets/bailu/night.jpg" alt="夜色回眸">
+              <span>夜色回眸</span>
+            </button>
             <button type="button" class="wp-card" data-wallpaper="rose">
               <img src="./assets/bailu/rose.jpg" alt="玫瑰柔光">
               <span>玫瑰柔光</span>
-            </button>
-            <button type="button" class="wp-card" data-wallpaper="night">
-              <img src="./assets/bailu/night.jpg" alt="夜色氛围">
-              <span>夜色氛围</span>
             </button>
             <button type="button" class="wp-card" data-wallpaper="costume">
               <img src="./assets/bailu/costume.jpg" alt="青衣笑颜">
@@ -480,13 +511,25 @@
 
           <div class="setting-item">
             <div>
-              <div class="setting-title">明暗外观</div>
-              <div class="setting-sub">切换浅色柔光或深色丝绒</div>
+              <div class="setting-title">背景通透度</div>
+              <div class="setting-sub">调节全屏白鹿美照的清晰与柔和程度</div>
+            </div>
+            <select id="setting-clarity" class="select-compact">
+              <option value="clear" selected>高清通透</option>
+              <option value="soft">柔焦氛围</option>
+              <option value="deep">深邃护眼</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div>
+              <div class="setting-title">卡片风格</div>
+              <div class="setting-sub">切换琉璃浅色或暗夜鎏金</div>
             </div>
             <select id="setting-theme" class="select-compact">
               <option value="system" selected>跟随系统</option>
-              <option value="light">浅色</option>
-              <option value="dark">深色</option>
+              <option value="light">浅色琉璃</option>
+              <option value="dark">暗夜鎏金</option>
             </select>
           </div>
         </div>
@@ -641,8 +684,57 @@
     </div>
   </div>
 
-  <!-- 隐藏文件选择器 -->
-  <input id="hidden-file-input" type="file" accept=".vault,.json,application/json,application/octet-stream" class="hidden">
+  <!-- 一键导入 / 导出（换机迁移）弹窗 -->
+  <div id="transfer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="transfer-title">
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="transfer-title" class="modal-title">一键导入与导出（换机迁移）</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close="transfer-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="transfer-summary">
+          <div id="transfer-count-info" class="transfer-summary-main">当前密码库共 0 条记录</div>
+          <div id="transfer-backup-info" class="transfer-summary-sub">上次导出：尚未导出备份</div>
+        </div>
+
+        <button id="transfer-export-btn" type="button" class="transfer-action-card transfer-action-primary">
+          <span class="transfer-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </span>
+          <span class="transfer-text">
+            <span class="transfer-card-title">一键导出密码文件</span>
+            <span class="transfer-card-desc">生成 AES-256 加密备份文件（含全部账号密码与分类），iPhone 可直接“存储到文件”或“隔空投送”到新手机</span>
+          </span>
+        </button>
+
+        <button id="transfer-import-btn" type="button" class="transfer-action-card">
+          <span class="transfer-icon transfer-icon-soft">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </span>
+          <span class="transfer-text">
+            <span class="transfer-card-title">一键导入密码文件</span>
+            <span class="transfer-card-desc">选择之前导出的 .vault.json 或 .vault 加密文件，输入主密码即可智能合并或覆盖恢复</span>
+          </span>
+        </button>
+
+        <div class="hint-box">
+          <div><strong>换机步骤：</strong>① 旧手机点「一键导出」存好加密文件 → ② 传到新手机（隔空投送/微信/U盘均可，文件已加密防泄露）→ ③ 新手机点「一键导入」输入主密码即恢复。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 隐藏文件选择器（不限制 accept，防止 iOS“文件”将 .vault 置灰无法选中） -->
+  <input id="hidden-file-input" type="file" class="hidden">
 
   <!-- Toast 轻提示 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

@@ -1,9 +1,9 @@
 /**
  * 生物识别快捷解锁模块（指纹 / 面容 ID）
- * - Android 原生 APK：调用 Jetpack BiometricPrompt + AndroidKeyStore 硬件级 AES-256-GCM 密钥封装主密码，
- *   验证通过后由硬件安全模块解密主密码，且新增系统指纹时旧密钥自动失效。
- * - iOS Safari PWA / 现代浏览器：调用系统原生 WebAuthn 平台认证器（Face ID / Touch ID / Windows Hello），
- *   优先使用 WebAuthn PRF 扩展硬件派生包裹密钥；不支持 PRF 的旧版 Safari 自动使用不可导出 IndexedDB 密钥 + 强制活体 Face ID/Touch ID 认证门控。
+ * - Android 原生 APK：调用 Jetpack BiometricPrompt + AndroidKeyStore 硬件级 AES-256-GCM 密钥，
+ *   打开即直接弹出指纹/面容验证，无额外通行密钥弹窗。
+ * - iOS Safari PWA / 现代浏览器：调用 WebAuthn 平台认证器（Face ID / Touch ID），
+ *   预加载非敏感凭据元信息以确保点击按钮时同步触发认证，并限定 transports: ['internal'] 避免多设备选择弹窗。
  */
 
 import { bytesToBase64, base64ToBytes, randomBytes } from './crypto.js';
@@ -17,6 +17,9 @@ const BIO_KEY_KEY = 'bio_wrap_key';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+// 仅缓存在内存中的非敏感凭据元信息（用于点击按钮时零异步延迟同步触发 WebAuthn）
+let cachedBioRecord = null;
 
 function openBioDb() {
   return new Promise((resolve, reject) => {
@@ -65,9 +68,6 @@ async function bioDbClear() {
   });
 }
 
-/**
- * 检测当前设备是否支持指纹 / 面容识别
- */
 export async function getBiometricSupport() {
   if (isAndroidNativeApp() && typeof window.AndroidVaultBridge.isBiometricAvailable === 'function') {
     const available = Boolean(window.AndroidVaultBridge.isBiometricAvailable());
@@ -88,7 +88,7 @@ export async function getBiometricSupport() {
       return {
         available,
         mode: 'webauthn',
-        label: '面容 ID / 触控 ID（系统生物识别）'
+        label: '面容 ID / 触控 ID（系统通行密钥）'
       };
     } catch {
       return { available: false, mode: 'none', label: '当前设备未检测到生物识别硬件' };
@@ -98,17 +98,16 @@ export async function getBiometricSupport() {
   return { available: false, mode: 'none', label: '当前环境不支持生物识别' };
 }
 
-/**
- * 查询本机是否已启用生物识别解锁
- */
 export async function isBiometricEnabled() {
   if (isAndroidNativeApp() && typeof window.AndroidVaultBridge.isBiometricEnrolled === 'function') {
     return Boolean(window.AndroidVaultBridge.isBiometricEnrolled());
   }
   try {
     const rec = await bioDbGet(BIO_RECORD_KEY);
-    return Boolean(rec && rec.credentialId && rec.ciphertext && rec.iv);
+    cachedBioRecord = rec && rec.credentialId && rec.ciphertext && rec.iv ? rec : null;
+    return Boolean(cachedBioRecord);
   } catch {
+    cachedBioRecord = null;
     return false;
   }
 }
@@ -135,15 +134,11 @@ async function derivePrfAesKey(prfOutputBuffer) {
   );
 }
 
-/**
- * 开启指纹 / 面容解锁（需要现场通过一次指纹或面容验证）
- */
 export async function enrollBiometric(masterPassword) {
   if (!masterPassword) {
     throw new Error('缺少主密码，无法绑定生物识别');
   }
 
-  // Android 原生 Keystore + BiometricPrompt 路径
   if (isAndroidNativeApp() && typeof window.AndroidVaultBridge.enableBiometric === 'function') {
     return new Promise((resolve, reject) => {
       window.__onBiometricEnrollResult = (success, message) => {
@@ -155,7 +150,6 @@ export async function enrollBiometric(masterPassword) {
     });
   }
 
-  // iOS Safari PWA / 现代浏览器 WebAuthn 路径
   const support = await getBiometricSupport();
   if (!support.available) {
     throw new Error('当前设备未检测到可用的指纹或面容硬件');
@@ -185,7 +179,7 @@ export async function enrollBiometric(masterPassword) {
         authenticatorSelection: {
           authenticatorAttachment: 'platform',
           userVerification: 'required',
-          residentKey: 'preferred'
+          residentKey: 'discouraged'
         },
         timeout: 60000,
         attestation: 'none',
@@ -221,7 +215,7 @@ export async function enrollBiometric(masterPassword) {
   } else {
     wrapKey = await window.crypto.subtle.generateKey(
       { name: 'AES-GCM', length: 256 },
-      false, // 不可导出原始密钥
+      false,
       ['encrypt', 'decrypt']
     );
     await bioDbSet(BIO_KEY_KEY, wrapKey);
@@ -233,23 +227,22 @@ export async function enrollBiometric(masterPassword) {
     encoder.encode(masterPassword)
   );
 
-  await bioDbSet(BIO_RECORD_KEY, {
+  const record = {
     credentialId: credIdB64,
+    transports: ['internal'],
     wrapMode,
     prfSalt: wrapMode === 'webauthn-prf' ? bytesToBase64(prfSalt) : null,
     iv: bytesToBase64(iv),
     ciphertext: bytesToBase64(new Uint8Array(cipherBuf)),
     createdAt: Date.now()
-  });
+  };
 
+  await bioDbSet(BIO_RECORD_KEY, record);
+  cachedBioRecord = record;
   return true;
 }
 
-/**
- * 发起指纹 / 面容验证，验证通过后返回解封出的主密码用于立即解锁密码库
- */
 export async function authenticateWithBiometric() {
-  // Android 原生 Keystore + BiometricPrompt 路径
   if (isAndroidNativeApp() && typeof window.AndroidVaultBridge.authenticateBiometric === 'function') {
     return new Promise((resolve, reject) => {
       window.__onBiometricUnlockResult = (success, payloadOrErr) => {
@@ -261,11 +254,12 @@ export async function authenticateWithBiometric() {
     });
   }
 
-  // WebAuthn 路径
-  const rec = await bioDbGet(BIO_RECORD_KEY);
+  // 优先使用预加载的内存元信息，避免在点击事件后先 await IndexedDB 导致 iOS 丢失手势上下文
+  const rec = cachedBioRecord || (await bioDbGet(BIO_RECORD_KEY));
   if (!rec || !rec.credentialId) {
     throw new Error('尚未开启指纹或面容解锁');
   }
+  cachedBioRecord = rec;
 
   const publicKeyOptions = {
     challenge: randomBytes(32),
@@ -273,7 +267,8 @@ export async function authenticateWithBiometric() {
     allowCredentials: [
       {
         type: 'public-key',
-        id: base64ToBytes(rec.credentialId)
+        id: base64ToBytes(rec.credentialId),
+        transports: ['internal']
       }
     ],
     userVerification: 'required',
@@ -290,7 +285,10 @@ export async function authenticateWithBiometric() {
 
   let assertion;
   try {
-    assertion = await navigator.credentials.get({ publicKey: publicKeyOptions });
+    assertion = await navigator.credentials.get({
+      publicKey: publicKeyOptions,
+      mediation: 'optional'
+    });
   } catch (err) {
     if (err && err.name === 'NotAllowedError') {
       throw new Error('已取消验证，可改用主密码解锁');
@@ -325,10 +323,8 @@ export async function authenticateWithBiometric() {
   return decoder.decode(plainBuf);
 }
 
-/**
- * 关闭并清除本机生物识别绑定数据
- */
 export async function disableBiometric() {
+  cachedBioRecord = null;
   if (isAndroidNativeApp() && typeof window.AndroidVaultBridge.disableBiometric === 'function') {
     window.AndroidVaultBridge.disableBiometric();
     return;

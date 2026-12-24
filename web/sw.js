@@ -1,5 +1,5 @@
 /* 密码库 Service Worker：预缓存全部静态资源与本地白鹿主题图片以实现 100% 离线运行，并拒绝任何外部请求 */
-const CACHE_NAME = 'password-vault-offline-v2';
+const CACHE_NAME = 'password-vault-offline-v4';
 
 const PRECACHE_URLS = [
   './',
@@ -14,6 +14,8 @@ const PRECACHE_URLS = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './assets/bailu/glam.jpg',
+  './assets/bailu/kunning.jpg',
   './assets/bailu/rose.jpg',
   './assets/bailu/night.jpg',
   './assets/bailu/costume.jpg'
